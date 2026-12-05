@@ -2,7 +2,9 @@
 
 Imprime no stdout apenas um JSON:
 {"tools": [...], "criar_resultado": {...}, "listar_resultado": [...]}
-Logs e erros vão para o stderr.
+O autograder junta stderr ao stdout, então por padrão nada vai para o
+stderr: os logs do cliente só aparecem com MCP_VERBOSE=1 e o stderr do
+servidor é descartado.
 """
 
 import asyncio
@@ -17,8 +19,12 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 SERVIDOR = os.path.join(AQUI, "servidor_mcp.py")
 
 
+VERBOSE = os.environ.get("MCP_VERBOSE") == "1"
+
+
 def log(msg: str) -> None:
-    print(msg, file=sys.stderr, flush=True)
+    if VERBOSE:
+        print(msg, file=sys.stderr, flush=True)
 
 
 def _structured(resultado):
@@ -72,7 +78,8 @@ def extrair_lista(resultado) -> list:
 
 async def main() -> dict:
     params = StdioServerParameters(command=sys.executable, args=[SERVIDOR], cwd=AQUI)
-    async with stdio_client(params) as (leitura, escrita):
+    errlog = sys.stderr if VERBOSE else open(os.devnull, "w")
+    async with stdio_client(params, errlog=errlog) as (leitura, escrita):
         async with ClientSession(leitura, escrita) as sessao:
             await sessao.initialize()
             log("sessão MCP inicializada")
@@ -102,6 +109,6 @@ if __name__ == "__main__":
     try:
         saida = asyncio.run(main())
     except Exception as erro:  # noqa: BLE001
-        log(f"erro: {erro!r}")
+        print(f"erro: {erro!r}", file=sys.stderr, flush=True)
         sys.exit(1)
     print(json.dumps(saida, ensure_ascii=False))
